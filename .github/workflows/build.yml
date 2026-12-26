@@ -15,7 +15,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Unzip & Build APKs
+      - name: Unzip, Patch WebView & Build APKs
         run: |
           ZIP_FILE=$(ls -1 *.zip | head -n 1)
           unzip -o "$ZIP_FILE" -d app_src
@@ -24,6 +24,30 @@ jobs:
           echo "dependencies { implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22') }" >> customer/build.gradle
           echo "" >> partner/build.gradle
           echo "dependencies { implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22') }" >> partner/build.gradle
+          python3 - << 'PYEOF'
+          for p in [
+              'customer/src/main/java/in/dewasiexpert/customer/MainActivity.java',
+              'partner/src/main/java/in/dewasiexpert/partner/MainActivity.java',
+          ]:
+              s = open(p, 'r', encoding='utf-8').read()
+              s = s.replace(
+                  'import android.webkit.WebViewClient;',
+                  'import android.webkit.WebChromeClient;\nimport android.webkit.WebViewClient;\nimport android.view.ViewGroup;\nimport android.net.http.SslError;\nimport android.webkit.SslErrorHandler;'
+              )
+              s = s.replace(
+                  'ws.setCacheMode(WebSettings.LOAD_DEFAULT);',
+                  'ws.setCacheMode(WebSettings.LOAD_DEFAULT);\n        ws.setJavaScriptCanOpenWindowsAutomatically(true);\n        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);\n        ws.setUserAgentString(ws.getUserAgentString().replace("; wv", ""));\n        webView.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));\n        webView.setWebChromeClient(new WebChromeClient());'
+              )
+              s = s.replace(
+                  'swipe.addView(webView);',
+                  'swipe.addView(webView, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));'
+              )
+              open(p, 'w', encoding='utf-8').write(s)
+          for m in ['customer/src/main/AndroidManifest.xml', 'partner/src/main/AndroidManifest.xml']:
+              s = open(m, 'r', encoding='utf-8').read()
+              s = s.replace('android:usesCleartextTraffic="false"', 'android:usesCleartextTraffic="true"')
+              open(m, 'w', encoding='utf-8').write(s)
+          PYEOF
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
           gradle :customer:assembleDebug :partner:assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
