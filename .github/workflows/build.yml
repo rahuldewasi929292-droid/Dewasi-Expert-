@@ -18,9 +18,12 @@ jobs:
       - name: Unzip & Build APKs
         run: |
           ZIP_FILE=$(ls -1 *.zip | head -n 1)
-          echo "Using ZIP: $ZIP_FILE"
           unzip -o "$ZIP_FILE" -d app_src
           cd app_src
+          echo "" >> customer/build.gradle
+          echo "dependencies { implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22') }" >> customer/build.gradle
+          echo "" >> partner/build.gradle
+          echo "dependencies { implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22') }" >> partner/build.gradle
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
           gradle :customer:assembleDebug :partner:assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
