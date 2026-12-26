@@ -17,7 +17,9 @@ jobs:
           gradle-version: '8.7'
       - name: Unzip & Build APKs
         run: |
-          unzip -o Dewasi_GITHUB_ANDROID_APKS_ZERO_BRANDING.zip -d app_src
+          ZIP_FILE=$(ls -1 *.zip | head -n 1)
+          echo "Using ZIP: $ZIP_FILE"
+          unzip -o "$ZIP_FILE" -d app_src
           cd app_src
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
           gradle :customer:assembleDebug :partner:assembleDebug --no-daemon
@@ -29,5 +31,4 @@ jobs:
         with:
           name: Dewasi-Partner-APK
           path: app_src/partner/build/outputs/apk/debug/partner-debug.apk
-
-        
+          
