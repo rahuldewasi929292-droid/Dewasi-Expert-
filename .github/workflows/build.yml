@@ -1,61 +1,76 @@
-name: Build Dewasi APKs
+name: Build Dewasi Expert APKs (Release Signed)
+
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches: [ main, master ]
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unzip Latest Project
+        run: |
+          ZIP_FILE=$(ls -t *.zip | head -n 1)
+          echo "Using zip: $ZIP_FILE"
+          unzip -o "$ZIP_FILE" -d app_src
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Unzip, Patch WebView & Build APKs
+
+      - name: Generate Release Keystore
+        env:
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS || 'DewasiExpert2026!' }}
+          KEY_PASS: ${{ secrets.KEY_PASS || 'DewasiExpert2026!' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'dewasi' }}
         run: |
-          ZIP_FILE=$(ls -1 *.zip | head -n 1)
-          unzip -o "$ZIP_FILE" -d app_src
           cd app_src
-          echo "" >> customer/build.gradle
-          echo "dependencies { implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22') }" >> customer/build.gradle
-          echo "" >> partner/build.gradle
-          echo "dependencies { implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22') }" >> partner/build.gradle
-          python3 - << 'PYEOF'
-          for p in [
-              'customer/src/main/java/in/dewasiexpert/customer/MainActivity.java',
-              'partner/src/main/java/in/dewasiexpert/partner/MainActivity.java',
-          ]:
-              s = open(p, 'r', encoding='utf-8').read()
-              s = s.replace(
-                  'import android.webkit.WebViewClient;',
-                  'import android.webkit.WebChromeClient;\nimport android.webkit.WebViewClient;\nimport android.view.ViewGroup;\nimport android.net.http.SslError;\nimport android.webkit.SslErrorHandler;'
-              )
-              s = s.replace(
-                  'ws.setCacheMode(WebSettings.LOAD_DEFAULT);',
-                  'ws.setCacheMode(WebSettings.LOAD_DEFAULT);\n        ws.setJavaScriptCanOpenWindowsAutomatically(true);\n        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);\n        ws.setUserAgentString(ws.getUserAgentString().replace("; wv", ""));\n        webView.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));\n        webView.setWebChromeClient(new WebChromeClient());'
-              )
-              s = s.replace(
-                  'swipe.addView(webView);',
-                  'swipe.addView(webView, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));'
-              )
-              open(p, 'w', encoding='utf-8').write(s)
-          for m in ['customer/src/main/AndroidManifest.xml', 'partner/src/main/AndroidManifest.xml']:
-              s = open(m, 'r', encoding='utf-8').read()
-              s = s.replace('android:usesCleartextTraffic="false"', 'android:usesCleartextTraffic="true"')
-              open(m, 'w', encoding='utf-8').write(s)
-          PYEOF
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
-          gradle :customer:assembleDebug :partner:assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
+          if [ ! -f dewasi-release.jks ]; then
+            keytool -genkeypair -v -keystore dewasi-release.jks -alias "$KEY_ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$KEYSTORE_PASS" -keypass "$KEY_PASS" \
+              -dname "CN=Dewasi Expert, OU=Mobile, O=Dewasi Expert, L=Jaipur, ST=Rajasthan, C=IN"
+          fi
+
+      - name: Build Signed Release Customer & Partner APKs
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/app_src/dewasi-release.jks
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS || 'DewasiExpert2026!' }}
+          KEY_PASS: ${{ secrets.KEY_PASS || 'DewasiExpert2026!' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'dewasi' }}
+        run: |
+          cd app_src
+          gradle :customer:assembleRelease :partner:assembleRelease --no-daemon
+
+      - name: Upload Dewasi-Expert-Customer RELEASE APK
+        uses: actions/upload-artifact@v4
         with:
-          name: Dewasi-Expert-Customer-APK
-          path: app_src/customer/build/outputs/apk/debug/customer-debug.apk
-      - uses: actions/upload-artifact@v4
+          name: Dewasi-Expert-Customer-RELEASE-APK
+          path: app_src/customer/build/outputs/apk/release/customer-release.apk
+
+      - name: Upload Dewasi-Partner RELEASE APK
+        uses: actions/upload-artifact@v4
         with:
-          name: Dewasi-Partner-APK
-          path: app_src/partner/build/outputs/apk/debug/partner-debug.apk
+          name: Dewasi-Partner-RELEASE-APK
+          path: app_src/partner/build/outputs/apk/release/partner-release.apk
+
+      - name: Upload Release Keystore Backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dewasi-Release-Keystore-BACKUP
+          path: app_src/dewasi-release.jks
           
