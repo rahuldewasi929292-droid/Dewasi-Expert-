@@ -24,9 +24,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -35,7 +32,7 @@ jobs:
       - name: Generate Release Keystore
         env:
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS || 'DewasiExpert2026!' }}
-          KEY_PASS: ${{ secrets.KEY_PASS || 'DewasiExpert2026!' }}
+          KEY_PASS: ${{ secrets.KEYSTORE_PASS || 'DewasiExpert2026!' }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'dewasi' }}
         run: |
           cd app_src
@@ -50,7 +47,7 @@ jobs:
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/app_src/dewasi-release.jks
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS || 'DewasiExpert2026!' }}
-          KEY_PASS: ${{ secrets.KEY_PASS || 'DewasiExpert2026!' }}
+          KEY_PASS: ${{ secrets.KEYSTORE_PASS || 'DewasiExpert2026!' }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'dewasi' }}
         run: |
           cd app_src
